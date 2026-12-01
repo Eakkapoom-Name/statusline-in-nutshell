@@ -29,8 +29,8 @@
 # all. Forking is ~1ms on Linux and macOS but 150-210ms under the Cygwin
 # bash that Git for Windows ships, where an earlier version of this script
 # spent ~4s per render across ~50 forks and completed 0 renders out of 100.
-# So: ONE jq call assembles every field from stdin and all eight state,
-# settings and catalog files, rendering uses `printf -v` rather than `$(...)` (a command
+# So: ONE jq call assembles every field from stdin and the state, settings
+# and candidate catalog files, rendering uses `printf -v` rather than `$(...)` (a command
 # substitution is a fork), and the remaining external commands are counted
 # and justified where they appear.
 
@@ -435,7 +435,19 @@ obj($settings_raw)  as $settings |
 obj($auth_raw) as $auth  |
 obj($shared_rate_limit_raw) as $shared_rate_limit_all  |
 obj($account_usage_raw) as $account_usage |
-obj($model_catalog_raw)  as $model_catalog  |
+# The model catalog. read_all passes every candidate newest first, and the
+# first one that actually names a model is the one read. Claude Code writes
+# <account>-cc.badges.json beside <account>-cc.json with the identical mtime,
+# and masked-ids.json sits in the same folder too; neither carries a model
+# name, and the badges file sorts before the real one, so a pick made on
+# mtime alone let it win the tie, filter every entry out and drop the
+# advisor to its capitalised alias. Only an entry with both a string id and
+# a string name counts, so a malformed catalog is skipped the same way.
+([range(0; $catalog_count) as $i
+  | obj($ARGS.named["catalog_" + ($i | tostring)])
+  | select(((.catalog.config.models? | arrays) // [])
+           | any((.id | type) == "string" and (.name | type) == "string"))
+ ] | first // {}) as $model_catalog |
 
 # Part visibility. Raw tostring values, not `.key // true`: jq treats false
 # as empty, so `//` would un-hide a hidden part. A missing key reads
@@ -943,19 +955,36 @@ read_all() {
   nut_jq_file_arg auth_raw "$NUT_AUTH_CACHE"
   nut_jq_file_arg shared_rate_limit_raw "$NUT_SHARED_RATE_LIMIT_CACHE"
   nut_jq_file_arg account_usage_raw "$NUT_ACCOUNT_USAGE_CACHE"
-  # The newest model catalog, by mtime. Claude Code keeps one file per
-  # account and never prunes the old ones, and an old one can lack the model
-  # the advisor resolves to today (a catalog from before Opus 5.5 existed).
-  # `-nt` is a test builtin and the glob is expanded by bash, so choosing it
-  # forks nothing. A failed fetch leaves a *.headless-failed.json beside the
-  # real file, and it is newer, so it is skipped by name.
-  local cat_file="" cand
+  # Every model catalog candidate, newest first. Claude Code keeps one file
+  # per account and never prunes the old ones, and an old one can lack the
+  # model the advisor resolves to today (a catalog from before Opus 5.5
+  # existed). Which of them is a real catalog is decided in the jq pass
+  # below, since that needs the file contents; here only the order matters.
+  # `-nt` is a test builtin and the glob is expanded by bash, so collecting
+  # and ordering them forks nothing. A failed fetch leaves a
+  # *.headless-failed.json beside the real file and it is newer, so it is
+  # skipped by name rather than read.
+  local cat_files=() cat_tmp cand cat_i=0 cat_j
   for cand in "$NUT_MODEL_CATALOG_DIR"/*.json; do
     case "$cand" in *.headless-failed.json) continue ;; esac
     [ -f "$cand" ] || continue
-    if [ -z "$cat_file" ] || [ "$cand" -nt "$cat_file" ]; then cat_file="$cand"; fi
+    # Insert newest first: append, then bubble up past the older entries.
+    # Element assignments rather than array slices, which stock bash 3.2
+    # only gets right through `${arr[@]}` on an array that has an element.
+    cat_files[${#cat_files[@]}]="$cand"
+    cat_j=$(( ${#cat_files[@]} - 1 ))
+    while [ "$cat_j" -gt 0 ] && [ "${cat_files[$cat_j]}" -nt "${cat_files[$(( cat_j - 1 ))]}" ]; do
+      cat_tmp="${cat_files[$cat_j]}"
+      cat_files[$cat_j]="${cat_files[$(( cat_j - 1 ))]}"
+      cat_files[$(( cat_j - 1 ))]="$cat_tmp"
+      cat_j=$(( cat_j - 1 ))
+    done
   done
-  nut_jq_file_arg model_catalog_raw "$cat_file"
+  NUT_JQ_ARGS+=( --argjson catalog_count "${#cat_files[@]}" )
+  while [ "$cat_i" -lt "${#cat_files[@]}" ]; do
+    nut_jq_file_arg "catalog_$cat_i" "${cat_files[$cat_i]}"
+    cat_i=$(( cat_i + 1 ))
+  done
 
   # Defaults for the case where jq is missing or errors: every part shown,
   # emoji off, active. The statusline degrades to what the payload alone
