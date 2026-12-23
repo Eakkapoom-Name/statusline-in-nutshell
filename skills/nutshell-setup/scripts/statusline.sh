@@ -556,10 +556,25 @@ def id_base($id): $id | rtrimstr("[1m]") | rtrimstr("[2m]") | split("-")
 # the context segment counts against it instead of the full model window:
 # the total becomes min(window, context_window_size), the same cap Claude
 # Code applies, and the percent and the bar are recomputed as
-# total_input_tokens / that limit, capped at 100. "auto", or an absent or
-# unusable value, is no explicit window, and then both fields pass through
-# untouched. A value below the 100000 minimum is treated as Claude Code
-# treats it: raised to 100000 from the env var, ignored from settings.
+# total_input_tokens / that limit, capped at 100. A value below the 100000
+# minimum is treated as Claude Code treats it: raised to 100000 from the env
+# var, ignored from settings.
+#
+# When the window is "auto", or absent or unusable, and context_window_size
+# exceeds 400000, Claude Code defaults to 400000 on current native 1M models
+# (Fable, Sonnet 5+, Haiku 5.5+, Opus 4.7+). Since v2.1.336, used_percentage
+# is counted against the active auto-compact window (or context_window_size
+# when auto-compact is off). When both total_input_tokens and used_percentage
+# are positive numbers, we check whether used_percentage is within 1 point of
+# the exact percentage for 400000 and for context_window_size:
+#   - matches only 400000 -> 400000 (covers unlisted native 1M ids too)
+#   - matches only full window -> full window (resumed past 400K, older
+#     Claude Code, scheduled task, or auto-compact off)
+#   - matches both (low tokens where rounding overlaps) or percentage is
+#     null/0 -> 400000 on an eligible model, full window otherwise
+#   - matches neither (raised window or CLI override) -> drop the total so
+#     the row never contradicts used_percentage, showing used tokens and
+#     the reported percentage instead.
 #
 # The resolution follows the Claude Code binary (2.1.331):
 #   1 CLAUDE_CODE_AUTO_COMPACT_WINDOW wins when it parses. Trimmed, then a
@@ -669,6 +684,19 @@ def acw_key: tostring | ascii_downcase | (split("anthropic.") | last // "")
          then .[:-1] else . end)
       | join("-") end
   | id_base(.);
+def acw_auto_400k_model:
+  (split("/") | last // "") as $id |
+  if ($id | startswith("claude-")) | not then false
+  else
+    ($id | split("-")) as $parts |
+    ($parts[1] // "") as $family |
+    id_parts($id) as $ver |
+    if $family == "fable" then true
+    elif $family == "sonnet" then ($ver >= [5])
+    elif $family == "haiku" then ($ver >= [5, 5])
+    elif $family == "opus" then ($ver >= [4, 7])
+    else false end
+  end;
 def acw_scope_models:
   [((.modelSettings | objects) // {}) | to_entries[]
    | select((.value | type) == "object" and (.value | has("autoCompactWindow")))
@@ -688,12 +716,32 @@ def acw_scope_models:
  // (if ($acw_settings.by_model | has($acw_model_key)) then $acw_settings.by_model[$acw_model_key]
      else $acw_settings.default end)) as $acw_window |
 (if ($acw_window | type) == "number" and ($context_total_tokens | type) == "number" and $context_total_tokens > 0
- then ([$acw_window, $context_total_tokens] | min) else null end) as $acw_limit |
+ then {limit: ([$acw_window, $context_total_tokens] | min), raised: false}
+ elif ($context_total_tokens | type) == "number" and $context_total_tokens > 400000 then
+   ($acw_model_key | acw_auto_400k_model) as $eligible |
+   if ($context_used_percentage | type) == "number" and $context_used_percentage > 0
+      and ($context_used_tokens | type) == "number" and $context_used_tokens > 0 then
+     ((([$context_used_tokens * 100 / 400000, 100] | min) - $context_used_percentage) | fabs <= 1) as $matches_400k |
+     ((([$context_used_tokens * 100 / $context_total_tokens, 100] | min) - $context_used_percentage) | fabs <= 1) as $matches_full |
+     if $matches_400k and ($matches_full | not) then {limit: 400000, raised: false}
+     elif $matches_full and ($matches_400k | not) then {limit: null, raised: false}
+     elif $matches_400k and $matches_full then {limit: (if $eligible then 400000 else null end), raised: false}
+     else {limit: null, raised: true}
+     end
+   else
+     {limit: (if $eligible then 400000 else null end), raised: false}
+   end
+ else
+   {limit: null, raised: false}
+ end) as $acw_resolved |
+$acw_resolved.limit as $acw_limit |
 # Rounded here: jq prints a tiny ratio in exponent form, and render_bar
 # reads only the digits before the first dot.
 (if $acw_limit == null or ($context_used_tokens | type) != "number" then $context_used_percentage
  else ([$context_used_tokens * 100 / $acw_limit, 100] | min | round) end) as $context_used_percentage |
-(if $acw_limit == null then $context_total_tokens else $acw_limit end) as $context_total_tokens |
+(if $acw_resolved.raised then ""
+ elif $acw_limit == null then $context_total_tokens
+ else $acw_limit end) as $context_total_tokens |
 
 # Token counts formatted here in exact integer arithmetic, so the common
 # render needs no awk fork at all. Rounding one decimal place from a
@@ -1149,21 +1197,23 @@ build_line1() {
   [ -z "$ctx_used" ] && ctx_used=0
   [ -z "$ctx_used_tokens" ] && ctx_used_tokens=0
   render_bar "$ctx_used"
+  # jq already formatted both counts exactly; awk is only needed for the
+  # one-in-a-hundred value whose rounding lands on a true decimal tie.
+  if [ "$tok_tie" = true ]; then
+    fmt_tokens_pair "$ctx_used_tokens" "$ctx_total_tokens"
+  else
+    USED_FMT="$used_fmt_jq"
+    TOTAL_FMT="$total_fmt_jq"
+  fi
+  label context
   if [ -n "$ctx_total_tokens" ]; then
-    # jq already formatted both counts exactly; awk is only needed for the
-    # one-in-a-hundred value whose rounding lands on a true decimal tie.
-    if [ "$tok_tie" = true ]; then
-      fmt_tokens_pair "$ctx_used_tokens" "$ctx_total_tokens"
-    else
-      USED_FMT="$used_fmt_jq"
-      TOTAL_FMT="$total_fmt_jq"
-    fi
-    label context
     printf -v seg '%s %b%s%b/%b%s%b tokens %s %b%.0f%%%b used' \
       "$LBL" "$ORANGE" "$USED_FMT" "$RESET" "$ORANGE" "$TOTAL_FMT" "$RESET" \
       "$BAR" "$ORANGE" "$ctx_used" "$RESET"
+  elif [ -n "$USED_FMT" ] && [ "$ctx_used_tokens" != 0 ]; then
+    printf -v seg '%s %b%s%b tokens %s %b%.0f%%%b used' \
+      "$LBL" "$ORANGE" "$USED_FMT" "$RESET" "$BAR" "$ORANGE" "$ctx_used" "$RESET"
   else
-    label context
     printf -v seg '%s %s %b%.0f%%%b used' "$LBL" "$BAR" "$ORANGE" "$ctx_used" "$RESET"
   fi
   line1+=("$seg")
@@ -1399,6 +1449,16 @@ build_simple() {
     label context
     [ "$emoji_mode" = true ] || LBL="ctx:"
     printf -v seg '%s %b%s%b/%b%s%b' "$LBL" "$ORANGE" "$USED_FMT" "$RESET" "$ORANGE" "$TOTAL_FMT" "$RESET"
+    simple+=("$seg")
+  elif [ -n "$ctx_used" ] && [ -n "$used_fmt_jq" ] && [ "$ctx_used_tokens" != 0 ]; then
+    if [ "$tok_tie" = true ]; then
+      fmt_tokens_pair "$ctx_used_tokens" ""
+    else
+      USED_FMT="$used_fmt_jq"
+    fi
+    label context
+    [ "$emoji_mode" = true ] || LBL="ctx:"
+    printf -v seg '%s %b%s%b (%b%.0f%%%b)' "$LBL" "$ORANGE" "$USED_FMT" "$RESET" "$ORANGE" "$ctx_used" "$RESET"
     simple+=("$seg")
   fi
   if [ "$show_rate" = true ]; then

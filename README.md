@@ -47,11 +47,16 @@ Emoji labels work the same way here:
 The cost is the figure Claude Code itself hands the statusline for the
 current session, so nothing is scanned or estimated to produce it.
 
-The context total is the model's window, unless you set an auto-compact
-window for that model with `/autocompact` (or `CLAUDE_CODE_AUTO_COMPACT_WINDOW`).
-Then the total, the percent and the bar count against that window instead,
-so 250k used of a 600k window reads `250.0k/600.0k tokens` at 42%. Left on
-`auto`, the row shows the model's window as before.
+The context total is the model's auto-compact window: 400k by default on
+current native 1M models (Fable, Sonnet 5 and later, Haiku 5.5, Opus 4.7
+and later), or the model's full window on other models. When you set an
+auto-compact window with `/autocompact` (or `CLAUDE_CODE_AUTO_COMPACT_WINDOW`),
+the total, the percent and the bar count against that window instead, so
+250k used of a 600k window reads `250.0k/600.0k tokens` at 42%. On `auto`,
+if Claude Code's reported percentage shows a session is still on 1M (for
+example, resumed past 400k), the row shows 1M; if it shows a raised window
+between 400k and 1M, the row omits the total and shows used tokens with
+Claude Code's percentage.
 
 Both layouts draw their values in one accent color, orange by default, and
 [`/nutshell:nutshell-color`](#nutshellnutshell-color) swaps it for a blue one.
