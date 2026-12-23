@@ -8,7 +8,7 @@
 # layouts. The line numbers below are the
 # detail layout; in simple they are segments of the one row, and hiding a
 # part removes its segment exactly as it removes its line here.
-#   model    : model name / advisor / context bar          (line 1)
+#   model    : model name / context bar                    (line 1)
 #              ALWAYS ON. It cannot be hidden and `all` skips it, so line 1
 #              always renders and the row never collapses to nothing.
 #   session  : usage limits, current 5-hour window + current week, and the
@@ -66,7 +66,7 @@ Usage:
 
 Parts (both layouts: the line numbers are the detail layout, and in simple
 each part is a segment of the single row):
-  model  model name / advisor / context bar               (line 1)
+  model  model name / context bar                         (line 1)
          always on: it cannot be hidden and `all` skips it
   session  usage limits: current 5-hour window, current week, and the
          per-model weekly window when the account has one       (line 2)
@@ -78,7 +78,7 @@ each part is a segment of the single row):
 
 Modes:
   detail  three rows, every part, labelled                (the original)
-  simple  one row: model/effort, advisor, context counts, every rate
+  simple  one row: model/effort, context counts, every rate
           window with a countdown, the session cost, repo@branch. No bar
           and no reset clock times
 

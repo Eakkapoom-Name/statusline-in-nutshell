@@ -26,10 +26,10 @@ dollar sign followed by a zero), there is no argument.
 
 `simple` is what a new install starts on; an install that predates 0.3.4
 keeps `detail` until its owner asks, so an upgrade never changes layout
-under them. `detail` is the three-row layout: model, advisor and the
+under them. `detail` is the three-row layout: model and the
 context bar, then the rate windows followed by the current session's cost,
 then the workspace. `simple` is one row holding model and effort, the
-advisor when there is one, the context counts, both rate windows with a
+context counts, both rate windows with a
 countdown to their reset, the session cost, and the repo with its branch.
 The context bar and the reset clock times are what simple leaves out to
 fit.

@@ -80,10 +80,6 @@ NUT_OLD_USAGE_LOCK="$NUT_LOCK_DIR/usage_cache.lock"
 
 NUT_SETTINGS="$NUT_CLAUDE_DIR/settings.json"
 NUT_CREDENTIALS="$NUT_CLAUDE_DIR/.credentials.json"
-# Claude Code's own cache of the server model catalog, one file per account
-# (plus stale ones from accounts or orgs used before). Read-only for us, and
-# undocumented, so every reader must survive it being absent or reshaped.
-NUT_MODEL_CATALOG_DIR="$NUT_CLAUDE_DIR/cache/model-catalog"
 
 # The scripts installed into bin/, in install order. This library goes
 # first so no script ever lands before the file it sources.
@@ -100,7 +96,7 @@ NUT_RETIRED_BIN_FILES="cost_cache_refresh.sh usage_cache_refresh.sh"
 # refreshInterval is required, not cosmetic. Claude Code re-runs the command
 # on a few events (session start, a new assistant message, /compact, a
 # permission-mode change) and otherwise not at all, so every segment read
-# from disk rather than from the stdin payload (advisor, rate and usage caches)
+# from disk rather than from the stdin payload (rate and usage caches)
 # would sit stale while the session idles. The timer re-runs it on a clock.
 #
 # The interval is 1s everywhere except Windows, where it is 5s. That is not
@@ -111,7 +107,7 @@ NUT_RETIRED_BIN_FILES="cost_cache_refresh.sh usage_cache_refresh.sh"
 # processes, and the maintainer measured 69 distinct bash/jq/conhost pids
 # in five seconds across six sessions, sustained, with Defender scanning
 # each image. 5s divides all of that by five and costs at most five
-# seconds of lag on the three clock-driven fields, none of which can move
+# seconds of lag on the clock-driven fields, none of which can move
 # faster than their own caches anyway: the usage windows sit behind a
 # 300s gate, and everything from the payload - model, context, session
 # cost - still repaints on the event, not on the timer.

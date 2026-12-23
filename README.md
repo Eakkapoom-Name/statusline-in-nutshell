@@ -3,18 +3,18 @@
 A customized statusline for Claude Code, in place of the default footer, in
 two layouts.
 
-A new install starts on `simple`, one line with the model and its effort, the
-advisor when you have one, context used, how much of each rate window you have
+A new install starts on `simple`, one line with the model and its effort,
+context used, how much of each rate window you have
 spent and how long until it resets, and the repo and branch.
 
 ```
-Sonnet 5 (high) | adv: Opus 5 | ctx: 412.0k/1.0m | 5h: 42% (2h36m) | 7d: 18% (5d18h) | fable: 61% (5d18h) | statusline-in-nutshell@main
+Sonnet 5 (high) | ctx: 250.0k/400.0k | 5h: 42% (2h36m) | 7d: 18% (5d18h) | fable: 61% (5d18h) | statusline-in-nutshell@main
 ```
 
 Emoji labels swap the words for icons and buy back a little room:
 
 ```
-💡 Sonnet 5 (high) | 🎓 Opus 5 | ⏳ 412.0k/1.0m | 🕐 42% (2h36m) | 🔄 18% (5d18h) | ⚡ 61% (5d18h) | 🌐 statusline-in-nutshell@main
+💡 Sonnet 5 (high) | ⏳ 250.0k/400.0k | 🕐 42% (2h36m) | 🔄 18% (5d18h) | ⚡ 61% (5d18h) | 🌐 statusline-in-nutshell@main
 ```
 
 The `fable` segment is the per-model weekly window, the one Claude Code's own
@@ -25,13 +25,13 @@ switch it on and it joins the row after the rate windows, as `cost: 1.24$`
 (or `🪙 1.24$` with icons).
 
 `detail` spreads the same information across three lines and adds what simple
-leaves out. Line 1 carries the model, effort, advisor and context usage with a
+leaves out. Line 1 carries the model, effort and context usage with a
 progress bar. Line 2 shows the rate limits with the clock time each window
 resets at, then the session cost. Line 3 shows the directory, the repository
 and the git branch.
 
 ```
-model: Sonnet 5 (high) | advisor: Opus 5 | context: 412.0k/1.0m tokens [████░░░░░░] 41% used
+model: Sonnet 5 (high) | context: 250.0k/400.0k tokens [██████░░░░] 63% used
 5 hours session: 42% used (6:20pm) | weekly session: 18% used (Jul 27, 9:00pm) | weekly fable: 61% used (Jul 27, 9:00pm) | cost: 1.24$
 workspace: ~/Documents/statusline-in-nutshell | repo: Eakkapoom-Name/statusline-in-nutshell | branch: main
 ```
@@ -39,7 +39,7 @@ workspace: ~/Documents/statusline-in-nutshell | repo: Eakkapoom-Name/statusline-
 Emoji labels work the same way here:
 
 ```
-💡 Sonnet 5 (high) | 🎓 Opus 5 | ⏳ 412.0k/1.0m tokens [████░░░░░░] 41% used
+💡 Sonnet 5 (high) | ⏳ 250.0k/400.0k tokens [██████░░░░] 63% used
 🕐 42% used (6:20pm) | 🔄 18% used (Jul 27, 9:00pm) | ⚡ 61% used (Jul 27, 9:00pm) | 🪙 1.24$
 📂 ~/Documents/statusline-in-nutshell | 🌐 Eakkapoom-Name/statusline-in-nutshell | 🌿 main
 ```
@@ -47,11 +47,17 @@ Emoji labels work the same way here:
 The cost is the figure Claude Code itself hands the statusline for the
 current session, so nothing is scanned or estimated to produce it.
 
-The context total is the model's window, unless you set an auto-compact
-window for that model with `/autocompact` (or `CLAUDE_CODE_AUTO_COMPACT_WINDOW`).
-Then the total, the percent and the bar count against that window instead,
-so 250k used of a 600k window reads `250.0k/600.0k tokens` at 42%. Left on
-`auto`, the row shows the model's window as before.
+The context total is the model's auto-compact window: 400k by default on
+current native 1M models (Fable, Sonnet 5 and later, Haiku 5.5, Opus 4.7
+and later), or the model's full window on other models. When you set an
+auto-compact window with `/autocompact` (or `CLAUDE_CODE_AUTO_COMPACT_WINDOW`),
+the total, the percent and the bar count against that window instead, so
+250k used of a 600k window reads `250.0k/600.0k tokens` at 42%. On `auto`,
+if Claude Code's reported percentage shows a session is still on 1M (for
+example, resumed past 400k), the row shows 1M. If the percentage fits
+neither 400k nor 1M on one of those 400k models (a raised window), the row
+omits the total and shows used tokens with Claude Code's percentage. Other
+models keep their full window.
 
 Both layouts draw their values in one accent color, orange by default, and
 [`/nutshell:nutshell-color`](#nutshellnutshell-color) swaps it for a blue one.
@@ -234,7 +240,7 @@ with no argument at all it toggles. A fresh install starts on orange, and so
 does an install upgrading from a version that had no color at all, so nobody's
 row changes under them.
 
-The accent covers the model name, the advisor, the context counts and the
+The accent covers the model name, the context counts and the
 filled half of its bar, the session cost, the rate percentages and their
 reset times, and the location. Labels, separators and punctuation keep the
 terminal's own foreground either way, and the five effort colors are
