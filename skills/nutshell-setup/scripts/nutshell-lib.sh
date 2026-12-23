@@ -107,7 +107,7 @@ NUT_RETIRED_BIN_FILES="cost_cache_refresh.sh usage_cache_refresh.sh"
 # processes, and the maintainer measured 69 distinct bash/jq/conhost pids
 # in five seconds across six sessions, sustained, with Defender scanning
 # each image. 5s divides all of that by five and costs at most five
-# seconds of lag on the three clock-driven fields, none of which can move
+# seconds of lag on the clock-driven fields, none of which can move
 # faster than their own caches anyway: the usage windows sit behind a
 # 300s gate, and everything from the payload - model, context, session
 # cost - still repaints on the event, not on the timer.

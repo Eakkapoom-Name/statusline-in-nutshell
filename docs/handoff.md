@@ -23,6 +23,9 @@ those tests happen. Delete or rewrite it once they do.
 > Update 2026-09-29: the four items held for the next release (README
 > Uninstall wording, the non-purge uninstall message, the pre-0.3.1 locks a
 > plain uninstall left behind, the release notes) shipped in 0.4.0.
+>
+> Update 2026-12-23: the advisor segment was removed in 0.5.0, so ignore the
+> `adv:` label named below.
 
 ## What shipped in 0.3.4
 
