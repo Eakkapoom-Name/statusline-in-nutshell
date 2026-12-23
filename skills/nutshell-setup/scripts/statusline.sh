@@ -511,15 +511,18 @@ obj($account_usage_raw) as $account_usage |
 # is counted against the active auto-compact window (or context_window_size
 # when auto-compact is off). When both total_input_tokens and used_percentage
 # are positive numbers, we check whether used_percentage is within 1 point of
-# the exact percentage for 400000 and for context_window_size:
+# the exact percentage for 400000 and for context_window_size (past 400000
+# tokens, a 400000 window reports exactly 100, so only 100 matches it):
 #   - matches only 400000 -> 400000 (covers unlisted native 1M ids too)
 #   - matches only full window -> full window (resumed past 400K, older
 #     Claude Code, scheduled task, or auto-compact off)
-#   - matches both (low tokens where rounding overlaps) or percentage is
-#     null/0 -> 400000 on an eligible model, full window otherwise
-#   - matches neither (raised window or CLI override) -> drop the total so
-#     the row never contradicts used_percentage, showing used tokens and
-#     the reported percentage instead.
+#   - matches both (low tokens where rounding overlaps, or both at 100) or
+#     percentage is null/0 -> 400000 on an eligible model, full window
+#     otherwise
+#   - matches neither (raised window or CLI override) -> on an eligible
+#     model drop the total so the row never contradicts used_percentage,
+#     showing used tokens and the reported percentage instead; full window
+#     otherwise
 #
 # The resolution follows the Claude Code binary (2.1.331):
 #   1 CLAUDE_CODE_AUTO_COMPACT_WINDOW wins when it parses. Trimmed, then a
@@ -672,12 +675,13 @@ def acw_scope_models:
    ($acw_model_key | acw_auto_400k_model) as $eligible |
    if ($context_used_percentage | type) == "number" and $context_used_percentage > 0
       and ($context_used_tokens | type) == "number" and $context_used_tokens > 0 then
-     ((([$context_used_tokens * 100 / 400000, 100] | min) - $context_used_percentage) | fabs <= 1) as $matches_400k |
+     (if $context_used_tokens > 400000 then $context_used_percentage >= 100
+      else ($context_used_tokens * 100 / 400000 - $context_used_percentage) | fabs <= 1 end) as $matches_400k |
      ((([$context_used_tokens * 100 / $context_total_tokens, 100] | min) - $context_used_percentage) | fabs <= 1) as $matches_full |
      if $matches_400k and ($matches_full | not) then {limit: 400000, raised: false}
      elif $matches_full and ($matches_400k | not) then {limit: null, raised: false}
      elif $matches_400k and $matches_full then {limit: (if $eligible then 400000 else null end), raised: false}
-     else {limit: null, raised: true}
+     else {limit: null, raised: $eligible}
      end
    else
      {limit: (if $eligible then 400000 else null end), raised: false}
@@ -852,7 +856,7 @@ def show($window; $value):
 ) as $shared_rate_limit_new |
 
 [ $model, $effort, $context_used_percentage, $context_used_tokens, $context_total_tokens, $cost, $session_id, $workspace_dir, $repo_owner, $repo_name, $payload_has_rate_limit,
-  $used_formatted, $total_formatted, $token_tie,
+  $used_formatted, $total_formatted, $token_tie, $acw_resolved.raised,
   $config_cost, $config_session, $config_workspace, $config_emoji, $config_disabled,
   $plan, $auth_updated_at, $auth_signature,
   (if $show_rate_limit then show("five_hour"; $picked_five_hour) else "" end),
@@ -960,7 +964,7 @@ read_all() {
   # can say rather than going blank.
   model=""; effort=""; ctx_used=""; ctx_used_tokens=""; ctx_total_tokens=""
   cost=""; session_id=""; ws_dir=""; repo_owner=""; repo_name=""; rate_has=false
-  used_fmt_jq=""; total_fmt_jq=""; tok_tie=false
+  used_fmt_jq=""; total_fmt_jq=""; tok_tie=false; ctx_raised=false
   cfg_cost=""; cfg_session=""; cfg_workspace=""; cfg_emoji=""; cfg_disabled=""
   auth_plan=""; auth_updated_at=0; auth_sig=""
   five_show=""; five_pct=""; five_reset=""
@@ -971,7 +975,7 @@ read_all() {
 
   IFS=$'\x1f' read -r model effort ctx_used ctx_used_tokens ctx_total_tokens \
       cost session_id ws_dir repo_owner repo_name rate_has \
-      used_fmt_jq total_fmt_jq tok_tie \
+      used_fmt_jq total_fmt_jq tok_tie ctx_raised \
       cfg_cost cfg_session cfg_workspace cfg_emoji cfg_disabled \
       auth_plan auth_updated_at auth_sig \
       five_show five_pct five_reset week_show week_pct week_reset \
@@ -1126,7 +1130,7 @@ build_line1() {
     printf -v seg '%s %b%s%b/%b%s%b tokens %s %b%.0f%%%b used' \
       "$LBL" "$ORANGE" "$USED_FMT" "$RESET" "$ORANGE" "$TOTAL_FMT" "$RESET" \
       "$BAR" "$ORANGE" "$ctx_used" "$RESET"
-  elif [ -n "$USED_FMT" ] && [ "$ctx_used_tokens" != 0 ]; then
+  elif [ "$ctx_raised" = true ]; then
     printf -v seg '%s %b%s%b tokens %s %b%.0f%%%b used' \
       "$LBL" "$ORANGE" "$USED_FMT" "$RESET" "$BAR" "$ORANGE" "$ctx_used" "$RESET"
   else
@@ -1359,7 +1363,7 @@ build_simple() {
     [ "$emoji_mode" = true ] || LBL="ctx:"
     printf -v seg '%s %b%s%b/%b%s%b' "$LBL" "$ORANGE" "$USED_FMT" "$RESET" "$ORANGE" "$TOTAL_FMT" "$RESET"
     simple+=("$seg")
-  elif [ -n "$ctx_used" ] && [ -n "$used_fmt_jq" ] && [ "$ctx_used_tokens" != 0 ]; then
+  elif [ "$ctx_raised" = true ]; then
     if [ "$tok_tie" = true ]; then
       fmt_tokens_pair "$ctx_used_tokens" ""
     else

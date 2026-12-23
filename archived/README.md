@@ -43,10 +43,11 @@ line numbers noted inside, not runnable scripts, hence `.txt`:
 
 `fragments/statusline-advisor-map.txt` is the `advisor_display_name` case
 statement that turned `fable`, `opus`, `sonnet` and `haiku` into display
-names, and had to be patched at every model release. The name now comes from
-Claude Code's own model catalog cache (`~/.claude/cache/model-catalog/`),
-with the capitalised alias as the fallback, inside the jq program in
-`statusline.sh`.
+names, and had to be patched at every model release. It was replaced by a
+lookup in Claude Code's own model catalog cache
+(`~/.claude/cache/model-catalog/`), with the capitalised alias as the
+fallback, inside the jq program in `statusline.sh`. The advisor segment and
+that lookup were both removed in 0.5.0.
 
 ## Kept on purpose
 

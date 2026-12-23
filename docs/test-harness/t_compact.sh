@@ -181,6 +181,12 @@ eq "auto 400k: resumed past 400k on 1m shows 1m" \
 eq "auto 400k: past 400k at 100% stays on 400k" \
   "$(ctx "$(pay_pct 'claude-opus-5-5[1m]' 450000 1000000 100)")" \
   '450.0k/400.0k tokens [██████████] 100% used'
+eq "auto 400k: 99% near a full 1m window shows 1m" \
+  "$(ctx "$(pay_pct 'claude-opus-5-5[1m]' 990000 1000000 99)")" \
+  '990.0k/1.0m tokens [██████████] 99% used'
+eq "auto 400k: 99% past 400k is not a 400k window" \
+  "$(ctx "$(pay_pct 'claude-opus-5-5[1m]' 450000 1000000 99)")" \
+  '450.0k tokens [██████████] 99% used'
 
 # Raised window (neither 400K nor full window): omit total, keep Claude Code pct.
 eq "auto 400k: raised window omits contradicting total in detail" \
@@ -190,6 +196,16 @@ cfg simple
 eq "auto 400k: raised window shows used and pct in simple" \
   "$(run "$(pay_pct 'claude-opus-5-5[1m]' 250000 1000000 42)" | sed -n 's/.*ctx: \(.*\)/\1/p')" \
   '250.0k (42%)'
+cfg detail
+eq "auto 400k: opus 4.6 keeps 1m when pct matches neither window" \
+  "$(ctx "$(pay_pct 'claude-opus-4-6[1m]' 250000 1000000 42)")" \
+  '250.0k/1.0m tokens [████░░░░░░] 42% used'
+
+# No context_window_size: percent only in detail, no context segment in simple.
+NOSIZE=$(pay_pct 'claude-opus-5-5[1m]' 250000 1000000 42 | sed 's/"context_window_size":1000000,//')
+eq "no window size shows the percent alone in detail" "$(ctx "$NOSIZE")" '[████░░░░░░] 42% used'
+cfg simple
+eq "no window size shows no context in simple" "$(run "$NOSIZE")" 'Model'
 cfg detail
 
 # Explicit settings and env var still win over auto and used_percentage.

@@ -8,13 +8,13 @@ context used, how much of each rate window you have
 spent and how long until it resets, and the repo and branch.
 
 ```
-Sonnet 5 (high) | ctx: 412.0k/1.0m | 5h: 42% (2h36m) | 7d: 18% (5d18h) | fable: 61% (5d18h) | statusline-in-nutshell@main
+Sonnet 5 (high) | ctx: 250.0k/400.0k | 5h: 42% (2h36m) | 7d: 18% (5d18h) | fable: 61% (5d18h) | statusline-in-nutshell@main
 ```
 
 Emoji labels swap the words for icons and buy back a little room:
 
 ```
-💡 Sonnet 5 (high) | ⏳ 412.0k/1.0m | 🕐 42% (2h36m) | 🔄 18% (5d18h) | ⚡ 61% (5d18h) | 🌐 statusline-in-nutshell@main
+💡 Sonnet 5 (high) | ⏳ 250.0k/400.0k | 🕐 42% (2h36m) | 🔄 18% (5d18h) | ⚡ 61% (5d18h) | 🌐 statusline-in-nutshell@main
 ```
 
 The `fable` segment is the per-model weekly window, the one Claude Code's own
@@ -31,7 +31,7 @@ resets at, then the session cost. Line 3 shows the directory, the repository
 and the git branch.
 
 ```
-model: Sonnet 5 (high) | context: 412.0k/1.0m tokens [████░░░░░░] 41% used
+model: Sonnet 5 (high) | context: 250.0k/400.0k tokens [██████░░░░] 63% used
 5 hours session: 42% used (6:20pm) | weekly session: 18% used (Jul 27, 9:00pm) | weekly fable: 61% used (Jul 27, 9:00pm) | cost: 1.24$
 workspace: ~/Documents/statusline-in-nutshell | repo: Eakkapoom-Name/statusline-in-nutshell | branch: main
 ```
@@ -39,7 +39,7 @@ workspace: ~/Documents/statusline-in-nutshell | repo: Eakkapoom-Name/statusline-
 Emoji labels work the same way here:
 
 ```
-💡 Sonnet 5 (high) | ⏳ 412.0k/1.0m tokens [████░░░░░░] 41% used
+💡 Sonnet 5 (high) | ⏳ 250.0k/400.0k tokens [██████░░░░] 63% used
 🕐 42% used (6:20pm) | 🔄 18% used (Jul 27, 9:00pm) | ⚡ 61% used (Jul 27, 9:00pm) | 🪙 1.24$
 📂 ~/Documents/statusline-in-nutshell | 🌐 Eakkapoom-Name/statusline-in-nutshell | 🌿 main
 ```
@@ -54,9 +54,10 @@ auto-compact window with `/autocompact` (or `CLAUDE_CODE_AUTO_COMPACT_WINDOW`),
 the total, the percent and the bar count against that window instead, so
 250k used of a 600k window reads `250.0k/600.0k tokens` at 42%. On `auto`,
 if Claude Code's reported percentage shows a session is still on 1M (for
-example, resumed past 400k), the row shows 1M; if it shows a raised window
-between 400k and 1M, the row omits the total and shows used tokens with
-Claude Code's percentage.
+example, resumed past 400k), the row shows 1M. If the percentage fits
+neither 400k nor 1M on one of those 400k models (a raised window), the row
+omits the total and shows used tokens with Claude Code's percentage. Other
+models keep their full window.
 
 Both layouts draw their values in one accent color, orange by default, and
 [`/nutshell:nutshell-color`](#nutshellnutshell-color) swaps it for a blue one.
