@@ -3,18 +3,18 @@
 A customized statusline for Claude Code, in place of the default footer, in
 two layouts.
 
-A new install starts on `simple`, one line with the model and its effort, the
-advisor when you have one, context used, how much of each rate window you have
+A new install starts on `simple`, one line with the model and its effort,
+context used, how much of each rate window you have
 spent and how long until it resets, and the repo and branch.
 
 ```
-Sonnet 5 (high) | adv: Opus 5 | ctx: 412.0k/1.0m | 5h: 42% (2h36m) | 7d: 18% (5d18h) | fable: 61% (5d18h) | statusline-in-nutshell@main
+Sonnet 5 (high) | ctx: 412.0k/1.0m | 5h: 42% (2h36m) | 7d: 18% (5d18h) | fable: 61% (5d18h) | statusline-in-nutshell@main
 ```
 
 Emoji labels swap the words for icons and buy back a little room:
 
 ```
-💡 Sonnet 5 (high) | 🎓 Opus 5 | ⏳ 412.0k/1.0m | 🕐 42% (2h36m) | 🔄 18% (5d18h) | ⚡ 61% (5d18h) | 🌐 statusline-in-nutshell@main
+💡 Sonnet 5 (high) | ⏳ 412.0k/1.0m | 🕐 42% (2h36m) | 🔄 18% (5d18h) | ⚡ 61% (5d18h) | 🌐 statusline-in-nutshell@main
 ```
 
 The `fable` segment is the per-model weekly window, the one Claude Code's own
@@ -25,13 +25,13 @@ switch it on and it joins the row after the rate windows, as `cost: 1.24$`
 (or `🪙 1.24$` with icons).
 
 `detail` spreads the same information across three lines and adds what simple
-leaves out. Line 1 carries the model, effort, advisor and context usage with a
+leaves out. Line 1 carries the model, effort and context usage with a
 progress bar. Line 2 shows the rate limits with the clock time each window
 resets at, then the session cost. Line 3 shows the directory, the repository
 and the git branch.
 
 ```
-model: Sonnet 5 (high) | advisor: Opus 5 | context: 412.0k/1.0m tokens [████░░░░░░] 41% used
+model: Sonnet 5 (high) | context: 412.0k/1.0m tokens [████░░░░░░] 41% used
 5 hours session: 42% used (6:20pm) | weekly session: 18% used (Jul 27, 9:00pm) | weekly fable: 61% used (Jul 27, 9:00pm) | cost: 1.24$
 workspace: ~/Documents/statusline-in-nutshell | repo: Eakkapoom-Name/statusline-in-nutshell | branch: main
 ```
@@ -39,7 +39,7 @@ workspace: ~/Documents/statusline-in-nutshell | repo: Eakkapoom-Name/statusline-
 Emoji labels work the same way here:
 
 ```
-💡 Sonnet 5 (high) | 🎓 Opus 5 | ⏳ 412.0k/1.0m tokens [████░░░░░░] 41% used
+💡 Sonnet 5 (high) | ⏳ 412.0k/1.0m tokens [████░░░░░░] 41% used
 🕐 42% used (6:20pm) | 🔄 18% used (Jul 27, 9:00pm) | ⚡ 61% used (Jul 27, 9:00pm) | 🪙 1.24$
 📂 ~/Documents/statusline-in-nutshell | 🌐 Eakkapoom-Name/statusline-in-nutshell | 🌿 main
 ```
@@ -239,7 +239,7 @@ with no argument at all it toggles. A fresh install starts on orange, and so
 does an install upgrading from a version that had no color at all, so nobody's
 row changes under them.
 
-The accent covers the model name, the advisor, the context counts and the
+The accent covers the model name, the context counts and the
 filled half of its bar, the session cost, the rate percentages and their
 reset times, and the location. Labels, separators and punctuation keep the
 terminal's own foreground either way, and the five effort colors are

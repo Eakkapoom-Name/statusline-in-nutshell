@@ -4,21 +4,7 @@ REPO="$1"; export HOME="$2"
 BIN="$HOME/.claude/nutshell/bin"; ST="$HOME/.claude/nutshell/state"
 mkdir -p "$BIN" "$ST" "$HOME/.claude/nutshell/locks"
 for f in nutshell-lib.sh statusline.sh statusline-toggle.sh; do cp "$REPO/skills/nutshell-setup/scripts/$f" "$BIN/$f"; done
-printf '{"advisorModel":"opus"}\n' > "$HOME/.claude/settings.json"
-# The model catalog Claude Code caches, which is where the advisor name
-# comes from. Two account files, an old one written before Opus 5.5 existed
-# and a current one, plus the marker a failed fetch leaves, which is the
-# newest file of them and must never be the one read. The badges file is
-# what Claude Code writes beside the current account's catalog: same mtime,
-# no model names, and its name sorts first, so a pick made on mtime alone
-# read it and lost every entry.
-MC="$HOME/.claude/cache/model-catalog"; mkdir -p "$MC"
-mcfile() { printf '{"version":2,"fetchedAt":1,"catalog":{"config":{"models":%s}}}\n' "$2" > "$MC/$1"; }
-mcfile old-cc.json '[{"id":"claude-opus-5","name":"Opus 5","short_name":"Opus"}]'
-mcfile new-cc.json '[{"id":"claude-opus-5","name":"Opus 5","short_name":"Opus"},{"id":"claude-opus-5-5","name":"Opus 5.5","short_name":"Opus"},{"id":"claude-fable-5","name":"Fable 5","short_name":"Fable"},{"id":"claude-fable-5-1","name":"Fable 5.1","short_name":"Fable"},{"id":"claude-fable-5-2","name":"Fable 5.2","short_name":"Fable"},{"id":"claude-haiku-4-5-20251001","name":"Haiku 4.5","short_name":"Haiku"}]'
-mcfile new-cc.badges.json '[{"id":"claude-fable-5-2","section":"main"}]'
-printf '{"failedAt":1,"failures":1}\n' > "$MC/new-cc.headless-failed.json"
-touch -t 202601010000 "$MC/old-cc.json"; touch -t 202609010000 "$MC/new-cc.json"; touch -r "$MC/new-cc.json" "$MC/new-cc.badges.json"; touch -t 202609020000 "$MC/new-cc.headless-failed.json"
+printf '{}\n' > "$HOME/.claude/settings.json"
 # Both stamps are set half a display unit past the value they assert, not
 # on it. now+17760 is 4h56m to the second, so the row read "4h56m" for one
 # second and "4h55m" ever after, and every exact-string assertion below
@@ -40,9 +26,9 @@ eq(){ [ "$2" = "$3" ] && ok "$1" || bad "$1" "got [$2] want [$3]"; }
 
 cfg true true true false simple
 eq "simple emits exactly one line" "$(run | wc -l)" "1"
-eq "simple, words, exact string" "$(run)" "Opus 5 (high) | adv: Opus 5.5 | ctx: 51.8k/200.0k | 5h: 42% (4h56m) | 7d: 67% (4d1h) | cost: 3.46$ | statusline-in-nutshell@main"
+eq "simple, words, exact string" "$(run)" "Opus 5 (high) | ctx: 51.8k/200.0k | 5h: 42% (4h56m) | 7d: 67% (4d1h) | cost: 3.46$ | statusline-in-nutshell@main"
 cfg true true true true simple
-eq "simple, emoji, exact string" "$(run)" "💡 Opus 5 (high) | 🎓 Opus 5.5 | ⏳ 51.8k/200.0k | 🕐 42% (4h56m) | 🔄 67% (4d1h) | 🪙 3.46$ | 🌐 statusline-in-nutshell@main"
+eq "simple, emoji, exact string" "$(run)" "💡 Opus 5 (high) | ⏳ 51.8k/200.0k | 🕐 42% (4h56m) | 🔄 67% (4d1h) | 🪙 3.46$ | 🌐 statusline-in-nutshell@main"
 cfg true true true false detail
 eq "detail emits three lines" "$(run | wc -l)" "3"
 # The cost sits at the end of the session row, after the rate windows. The
@@ -189,31 +175,11 @@ eq "bare color toggles" "$(jq -r .color "$HOME/.claude/nutshell/config.json")" "
 T color sideways >/dev/null 2>&1; eq "a bad color argument exits 1" "$?" "1"
 eq "and leaves the saved color alone" "$(jq -r .color "$HOME/.claude/nutshell/config.json")" "blue"
 
-# The advisor name, resolved from the catalog above with no hardcoded names.
-adv() { printf '{"advisorModel":%s}\n' "$1" > "$HOME/.claude/settings.json"; run | sed -n 's/.*adv: \([^|]*\) |.*/\1/p'; }
-cfg true true true false simple
-eq "an alias picks the newest version of its family" "$(adv '"fable"')" "Fable 5.2"
-eq "the newest catalog file wins over an older one" "$(adv '"opus"')" "Opus 5.5"
-eq "the alias match ignores case" "$(adv '"Fable"')" "Fable 5.2"
-# The tie that broke it: same mtime as the catalog, sorting before it, and
-# carrying no names, so the newest-file pick read the badges file and the
-# label fell back to the bare alias.
-eq "a badges file tied with the catalog never becomes the catalog" "$(adv '"fable"')" "Fable 5.2"
-eq "a full id matches exactly, not the newest" "$(adv '"claude-opus-5"')" "Opus 5"
-eq "a full id matches past a date suffix" "$(adv '"claude-haiku-4-5"')" "Haiku 4.5"
-eq "a full id matches past a [1m] suffix" "$(adv '"claude-fable-5[1m]"')" "Fable 5"
-eq "a family the catalog lacks is capitalised" "$(adv '"nova"')" "Nova"
-printf '{"advisorModel":"off"}\n' > "$HOME/.claude/settings.json"
-case "$(run)" in *adv:*) bad "advisor off" "an advisor segment rendered" ;; *) ok "off draws no advisor" ;; esac
-printf '{}\n' > "$HOME/.claude/settings.json"
-case "$(run)" in *adv:*) bad "advisor unset" "an advisor segment rendered" ;; *) ok "no advisorModel draws no advisor" ;; esac
-mv "$MC" "$MC.off"
-eq "without a catalog the alias is capitalised" "$(adv '"fable"')" "Fable"
-mkdir -p "$MC"; printf 'not json\n' > "$MC/broken-cc.json"
-eq "an unreadable catalog falls back the same way" "$(adv '"opus"')" "Opus"
-case "$(run)" in *ctx:*) ok "an unreadable catalog leaves the rest of the row alone" ;; *) bad "broken catalog" "$(run)" ;; esac
-rm -rf "$MC"; mv "$MC.off" "$MC"
+# A leftover advisorModel in settings.json renders normally with no advisor shown.
 printf '{"advisorModel":"opus"}\n' > "$HOME/.claude/settings.json"
+cfg true true true false simple
+eq "advisorModel in settings.json renders normally with no advisor" "$(run)" "Opus 5 (high) | ctx: 51.8k/200.0k | 5h: 42% (4h56m) | 7d: 67% (4d1h) | cost: 3.46$ | statusline-in-nutshell@main"
+printf '{}\n' > "$HOME/.claude/settings.json"
 
 # A Windows current_dir. Claude Code hands the native path through on that
 # platform, and its separator is the backslash, so the rendered row carries

@@ -3,7 +3,7 @@ REPO="$1"; export HOME="$2"
 BIN="$HOME/.claude/nutshell/bin"; ST="$HOME/.claude/nutshell/state"
 mkdir -p "$BIN" "$ST" "$HOME/.claude/nutshell/locks"
 for f in nutshell-lib.sh statusline.sh statusline-toggle.sh; do cp "$REPO/skills/nutshell-setup/scripts/$f" "$BIN/$f"; done
-printf '{"advisorModel":"opus"}\n' > "$HOME/.claude/settings.json"
+printf '{}\n' > "$HOME/.claude/settings.json"
 now=$(date +%s)
 printf '{"sessions":{"s1":{"subscription_type":"max","updated_at":%s,"sig":1}}}\n' "$now" > "$ST/auth_cache.json"
 printf '{"five_hour":{"used_percentage":42,"resets_at":%s},"seven_day":{"used_percentage":67,"resets_at":%s},"seen":{"plan":"max","windows":["five_hour","seven_day"]},"sessions":{"s1":{"sig":1,"at":%s}},"measured_at":%s}\n' "$((now+17760))" "$((now+349200))" "$now" "$now" > "$ST/shared_rate_limit_cache.json"
@@ -27,9 +27,6 @@ cfg true true true true simple
 show "emoji"       "$(run "$(pay "$D" "$RATE" "$EFF" "Opus 5" 51800 200000)")"
 cfg true true true false simple
 show "no effort"   "$(run "$(pay "$D" "$RATE" "" "Opus 5" 51800 200000)")"
-printf '{}\n' > "$HOME/.claude/settings.json"
-show "no advisor"  "$(run "$(pay "$D" "$RATE" "$EFF" "Opus 5" 51800 200000)")"
-printf '{"advisorModel":"opus"}\n' > "$HOME/.claude/settings.json"
 show "fresh 1m ctx" "$(run "$(pay "$D" "$RATE" "$EFF" "Opus 5" 0 1000000)")"
 show "metered"     "$(run "$(pay "$D" "" "$EFF" "Opus 5" 51800 200000)")"
 show "subdir"      "$(run "$(pay "$D/skills/deep" "$RATE" "$EFF" "Opus 5" 51800 200000)")"

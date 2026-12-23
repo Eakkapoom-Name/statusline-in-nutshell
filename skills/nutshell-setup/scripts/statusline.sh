@@ -2,7 +2,7 @@
 # statusline.sh: the Claude Code statusLine command.
 #
 # Reads the statusLine JSON payload from stdin and prints up to three lines:
-#   1  model / effort / advisor / context bar   (always shown)
+#   1  model / effort / context bar   (always shown)
 #   2  rate limits: current 5-hour window / current week / per-model week,
 #      then the current session's cost
 #   3  workspace: directory / repo / branch
@@ -12,8 +12,7 @@
 #
 # Freshness, the one thing to understand about this script: Claude Code
 # re-runs it on a timer (refreshInterval: every second, every fifth on
-# Windows, see nutshell-lib.sh) but does NOT recompute the payload. The
-# advisor is read from disk, so the timer alone keeps it current. Cost is
+# Windows, see nutshell-lib.sh) but does NOT recompute the payload. Cost is
 # the payload's own cost.total_cost_usd and nothing else, so it moves with
 # the session's responses. rate_limits is per-session payload state that
 # Claude Code refreshes only from that session's own API responses, so an
@@ -29,8 +28,8 @@
 # all. Forking is ~1ms on Linux and macOS but 150-210ms under the Cygwin
 # bash that Git for Windows ships, where an earlier version of this script
 # spent ~4s per render across ~50 forks and completed 0 renders out of 100.
-# So: ONE jq call assembles every field from stdin and the state, settings
-# and candidate catalog files, rendering uses `printf -v` rather than `$(...)` (a command
+# So: ONE jq call assembles every field from stdin and the state and
+# settings files, rendering uses `printf -v` rather than `$(...)` (a command
 # substitution is a fork), and the remaining external commands are counted
 # and justified where they appear.
 
@@ -124,7 +123,6 @@ label() {
   if [ "$emoji_mode" = true ]; then
     case "$1" in
       model)        LBL='💡' ;;
-      advisor)      LBL='🎓' ;;
       context)      LBL='⏳' ;;
       cost_session) LBL='🪙' ;;
       rate_five)    LBL='🕐' ;;
@@ -137,7 +135,6 @@ label() {
   else
     case "$1" in
       model)        LBL='model:' ;;
-      advisor)      LBL='advisor:' ;;
       context)      LBL='context:' ;;
       # Not "current session:" any more: the cost now shares a row with
       # "5 hours session:" and "weekly session:", where a third "session"
@@ -406,9 +403,9 @@ as_epoch() {
 # ---------------------------------------------------------------------------
 # Input: one jq call for everything
 #
-# The payload from stdin plus all eight files (config.json, the user,
-# project and local settings.json, the auth / rate / usage caches and the
-# model catalog) are parsed, and the rate-window merge
+# The payload from stdin plus all seven files (config.json, the user,
+# project and local settings.json, and the auth / rate / usage caches)
+# are parsed, and the rate-window merge
 # is computed, by a single jq invocation. This used to be five separate jq
 # calls plus a sixth for the merge; on Windows that alone was ~2s.
 #
@@ -435,19 +432,6 @@ obj($settings_raw)  as $settings |
 obj($auth_raw) as $auth  |
 obj($shared_rate_limit_raw) as $shared_rate_limit_all  |
 obj($account_usage_raw) as $account_usage |
-# The model catalog. read_all passes every candidate newest first, and the
-# first one that actually names a model is the one read. Claude Code writes
-# <account>-cc.badges.json beside <account>-cc.json with the identical mtime,
-# and masked-ids.json sits in the same folder too; neither carries a model
-# name, and the badges file sorts before the real one, so a pick made on
-# mtime alone let it win the tie, filter every entry out and drop the
-# advisor to its capitalised alias. Only an entry with both a string id and
-# a string name counts, so a malformed catalog is skipped the same way.
-([range(0; $catalog_count) as $i
-  | obj($ARGS.named["catalog_" + ($i | tostring)])
-  | select(((.catalog.config.models? | arrays) // [])
-           | any((.id | type) == "string" and (.name | type) == "string"))
- ] | first // {}) as $model_catalog |
 
 # Part visibility. Raw tostring values, not `.key // true`: jq treats false
 # as empty, so `//` would un-hide a hidden part. A missing key reads
@@ -494,45 +478,6 @@ obj($account_usage_raw) as $account_usage |
 (($payload.rate_limits // {}) | if type == "object" then . else {} end) as $payload_rate_limit |
 (($payload_rate_limit | length) > 0) as $payload_has_rate_limit |
 ($payload.version // "") as $claude_code_version |
-
-# The advisor display name. settings.json holds what /advisor wrote: an
-# alias ("fable", "opus", "sonnet") from the picker, or whatever was typed,
-# which can be a full model id. Nothing here is a hardcoded list of names,
-# so a new model or a new family needs no patch:
-#   1 empty or "off": no advisor. (/advisor off deletes the key, so "off"
-#     only arrives hand-typed.)
-#   2 the alias with its first letter capitalised, "fable" -> "Fable", is
-#     the answer whenever nothing below finds a better one.
-#   3 the Claude Code model catalog (newest file, picked in read_all): a full
-#     id matches the id of an entry, ignoring a [1m] suffix and a date suffix;
-#     an alias matches the short_name of an entry ("Fable"), and of those the
-#     highest version wins, since an alias always resolves to the newest
-#     model of its family. The version is read from the numeric parts of the id
-#     ("claude-fable-5-1" -> [5,1]), never from the name, and jq compares
-#     arrays element by element, so [5,1] beats [5]. A date suffix is
-#     dropped by length, so "claude-haiku-4-5-20251001" reads [4,5].
-# No regex anywhere: split("-") is a plain string split, and a jq built
-# without oniguruma would reject test() or sub() and blank the whole row.
-def id_parts($id): $id | rtrimstr("[1m]") | rtrimstr("[2m]") | split("-")
-  | map(select(length <= 3 and ((try tonumber catch null) != null)) | tonumber);
-def id_base($id): $id | rtrimstr("[1m]") | rtrimstr("[2m]") | split("-")
-  | map(select((length == 8 and ((try tonumber catch null) != null)) | not)) | join("-");
-(($settings.advisorModel // "") | tostring) as $advisor_raw |
-((($model_catalog.catalog.config.models? | arrays) // [])
-  | map(select((.id | type) == "string" and (.name | type) == "string"))) as $model_catalog_models |
-(if $advisor_raw == "" or ($advisor_raw | ascii_downcase) == "off" then ""
- else
-   # Parenthesised: `as` binds tighter than `+`, so without them only the
-   # tail would be bound and the capital letter would sit outside the pipe.
-   (($advisor_raw[0:1] | ascii_upcase) + $advisor_raw[1:]) as $advisor_capitalized |
-   id_base($advisor_raw) as $advisor_base |
-   ([$model_catalog_models[] | select(id_base(.id) == $advisor_base)] | first // null) as $advisor_exact |
-   ([$model_catalog_models[] | select(((.short_name // "") | tostring | ascii_downcase) == ($advisor_raw | ascii_downcase))]
-     | max_by(id_parts(.id))) as $advisor_family |
-   (if $advisor_exact != null then $advisor_exact.name
-    elif $advisor_family != null then $advisor_family.name
-    else $advisor_capitalized end)
- end) as $advisor |
 
 # Per-model weekly window, from the cache account_usage_cache_refresh.sh writes.
 # Keyed by the display name the server itself sends; "Fable" is the only one rendered,
@@ -674,6 +619,12 @@ def acw_env_window($raw):
     else $rounded end
   end;
 def acw_setting: if type == "number" and . == floor and . >= 100000 then . else null end;
+# No regex anywhere: split("-") is a plain string split, and a jq built
+# without oniguruma would reject test() or sub() and blank the whole row.
+def id_parts($id): $id | rtrimstr("[1m]") | rtrimstr("[2m]") | split("-")
+  | map(select(length <= 3 and ((try tonumber catch null) != null)) | tonumber);
+def id_base($id): $id | rtrimstr("[1m]") | rtrimstr("[2m]") | split("-")
+  | map(select((length == 8 and ((try tonumber catch null) != null)) | not)) | join("-");
 # Each split is followed by a fallback: jq splits "" into [], not [""].
 def acw_key: tostring | ascii_downcase | (split("anthropic.") | last // "")
   | (split("@") | .[0] // "") | split(":")
@@ -901,7 +852,7 @@ def show($window; $value):
 ) as $shared_rate_limit_new |
 
 [ $model, $effort, $context_used_percentage, $context_used_tokens, $context_total_tokens, $cost, $session_id, $workspace_dir, $repo_owner, $repo_name, $payload_has_rate_limit,
-  $advisor, $used_formatted, $total_formatted, $token_tie,
+  $used_formatted, $total_formatted, $token_tie,
   $config_cost, $config_session, $config_workspace, $config_emoji, $config_disabled,
   $plan, $auth_updated_at, $auth_signature,
   (if $show_rate_limit then show("five_hour"; $picked_five_hour) else "" end),
@@ -1003,43 +954,13 @@ read_all() {
   nut_jq_file_arg auth_raw "$NUT_AUTH_CACHE"
   nut_jq_file_arg shared_rate_limit_raw "$NUT_SHARED_RATE_LIMIT_CACHE"
   nut_jq_file_arg account_usage_raw "$NUT_ACCOUNT_USAGE_CACHE"
-  # Every model catalog candidate, newest first. Claude Code keeps one file
-  # per account and never prunes the old ones, and an old one can lack the
-  # model the advisor resolves to today (a catalog from before Opus 5.5
-  # existed). Which of them is a real catalog is decided in the jq pass
-  # below, since that needs the file contents; here only the order matters.
-  # `-nt` is a test builtin and the glob is expanded by bash, so collecting
-  # and ordering them forks nothing. A failed fetch leaves a
-  # *.headless-failed.json beside the real file and it is newer, so it is
-  # skipped by name rather than read.
-  local cat_files=() cat_tmp cand cat_i=0 cat_j
-  for cand in "$NUT_MODEL_CATALOG_DIR"/*.json; do
-    case "$cand" in *.headless-failed.json) continue ;; esac
-    [ -f "$cand" ] || continue
-    # Insert newest first: append, then bubble up past the older entries.
-    # Element assignments rather than array slices, which stock bash 3.2
-    # only gets right through `${arr[@]}` on an array that has an element.
-    cat_files[${#cat_files[@]}]="$cand"
-    cat_j=$(( ${#cat_files[@]} - 1 ))
-    while [ "$cat_j" -gt 0 ] && [ "${cat_files[$cat_j]}" -nt "${cat_files[$(( cat_j - 1 ))]}" ]; do
-      cat_tmp="${cat_files[$cat_j]}"
-      cat_files[$cat_j]="${cat_files[$(( cat_j - 1 ))]}"
-      cat_files[$(( cat_j - 1 ))]="$cat_tmp"
-      cat_j=$(( cat_j - 1 ))
-    done
-  done
-  NUT_JQ_ARGS+=( --argjson catalog_count "${#cat_files[@]}" )
-  while [ "$cat_i" -lt "${#cat_files[@]}" ]; do
-    nut_jq_file_arg "catalog_$cat_i" "${cat_files[$cat_i]}"
-    cat_i=$(( cat_i + 1 ))
-  done
 
   # Defaults for the case where jq is missing or errors: every part shown,
   # emoji off, active. The statusline degrades to what the payload alone
   # can say rather than going blank.
   model=""; effort=""; ctx_used=""; ctx_used_tokens=""; ctx_total_tokens=""
   cost=""; session_id=""; ws_dir=""; repo_owner=""; repo_name=""; rate_has=false
-  advisor=""; used_fmt_jq=""; total_fmt_jq=""; tok_tie=false
+  used_fmt_jq=""; total_fmt_jq=""; tok_tie=false
   cfg_cost=""; cfg_session=""; cfg_workspace=""; cfg_emoji=""; cfg_disabled=""
   auth_plan=""; auth_updated_at=0; auth_sig=""
   five_show=""; five_pct=""; five_reset=""
@@ -1050,7 +971,7 @@ read_all() {
 
   IFS=$'\x1f' read -r model effort ctx_used ctx_used_tokens ctx_total_tokens \
       cost session_id ws_dir repo_owner repo_name rate_has \
-      advisor used_fmt_jq total_fmt_jq tok_tie \
+      used_fmt_jq total_fmt_jq tok_tie \
       cfg_cost cfg_session cfg_workspace cfg_emoji cfg_disabled \
       auth_plan auth_updated_at auth_sig \
       five_show five_pct five_reset week_show week_pct week_reset \
@@ -1184,11 +1105,6 @@ build_line1() {
     fi
     line1+=("$seg")
   fi
-  if [ -n "$advisor" ]; then
-    label advisor
-    printf -v seg '%s %b%s%b' "$LBL" "$ORANGE" "$advisor" "$RESET"
-    line1+=("$seg")
-  fi
   # A fresh session, and the window right after /compact, has no
   # used_percentage and no total_input_tokens yet (both documented as null
   # or 0 before the first API response). context_window_size comes from the
@@ -1301,18 +1217,17 @@ build_line3() {
 # Simple mode (config "mode": "simple")
 #
 # One row instead of three. The fields are the ones worth keeping: model and
-# effort, advisor, context, both rate windows and the per-model one with a
+# effort, context, both rate windows and the per-model one with a
 # countdown, the current session's cost, and where the session is. Everything cut is cut for
-# width, and the arithmetic is worth stating: the same ten fields carrying
-# the detail row's word labels measure 216 terminal cells, which is not a
+# width, and the arithmetic is worth stating: the same fields carrying
+# the detail row's word labels measure well over a terminal width, which is not a
 # status row, it is a paragraph. Dropping the labels and merging workspace
-# with repo brings it to about 112.
+# with repo keeps it compact.
 #
-# Labels go, so ORDER carries the meaning and is fixed: model, advisor,
-# context, 5h, 7d, fable, cost, location. Three keep a word, because
-# without it the field is unreadable rather than merely unlabelled: the
-# advisor (otherwise two identical model names sit side by side), the
-# context counts, and the cost (a bare "3.46$" says nothing about whose).
+# Labels go, so ORDER carries the meaning and is fixed: model, context,
+# 5h, 7d, fable, cost, location. Two keep a word, because without it the
+# field is unreadable rather than merely unlabelled: the context counts and
+# the cost (a bare "3.46$" says nothing about whose).
 # Emoji mode needs none of them, an icon is already a label.
 # ---------------------------------------------------------------------------
 
@@ -1428,12 +1343,6 @@ build_simple() {
     else
       printf -v seg '%b%s%b' "$ORANGE" "$model" "$RESET"
     fi
-    simple+=("$seg")
-  fi
-  if [ -n "$advisor" ]; then
-    label advisor
-    [ "$emoji_mode" = true ] || LBL="adv:"
-    printf -v seg '%s %b%s%b' "$LBL" "$ORANGE" "$advisor" "$RESET"
     simple+=("$seg")
   fi
   # Counts, not the percentage bar: the bar costs twelve cells and the counts
